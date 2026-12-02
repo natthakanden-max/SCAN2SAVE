@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ระบบวิเคราะห์องศาข้อเข่าและประเมินความเสี่ยงพลัดตกหกล้ม - มหาวิทยาลัยมหิดล</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --mu-blue-dark: #001f4d;
+            --mu-blue: #003380;
+            --mu-blue-light: #1d4ed8;
+            --mu-gold: #b4975a;
+            --card: #ffffff;
+            --text: #0f172a;
+            --text-muted: #64748b;
+        }
+        * { box-sizing: border-box; font-family: 'Sarabun', sans-serif; }
+        body {
+            background: linear-gradient(180deg, #eef3fa 0%, #ffffff 100%);
+            color: var(--text);
+            margin: 0;
+            padding: 0 0 50px 0;
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+        .bg-shape-1 { position: fixed; top: 380px; left: -60px; width: 180px; height: 180px; border: 24px solid rgba(0,51,128,0.05); border-radius: 50%; z-index: -1; pointer-events: none; }
+        .bg-shape-2 { position: fixed; bottom: 80px; right: -40px; width: 220px; height: 220px; border: 28px solid rgba(180,151,90,0.08); border-radius: 50%; z-index: -1; pointer-events: none; }
+
+        .hero-header {
+            background: linear-gradient(135deg, #00183d 0%, #003380 60%, #0047b3 100%);
+            color: #fff;
+            padding: 28px 20px 75px 20px;
+            position: relative;
+            border-bottom: 4px solid var(--mu-gold);
+        }
+        .hero-inner { max-width: 880px; margin: 0 auto; display: flex; align-items: center; gap: 20px; }
+        .hero-logo-box {
+            background: #fff; padding: 5px; border-radius: 50%;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.25); border: 3px solid var(--mu-gold);
+            flex-shrink: 0; width: 84px; height: 84px;
+            display: flex; align-items: center; justify-content: center; overflow: hidden;
+        }
+        .hero-logo-box img { width: 100%; height: 100%; object-fit: contain; }
+        .hero-text { text-align: left; }
+        .hero-badge {
+            display: inline-block; background: rgba(180,151,90,0.22); color: #f8e7c2;
+            padding: 4px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+            letter-spacing: 0.6px; margin-bottom: 8px; border: 1px solid rgba(180,151,90,0.5);
+        }
+        .hero-header h1 { margin: 0; font-size: 23px; font-weight: 700; color: #fff; line-height: 1.35; }
+        .hero-header p { margin: 6px 0 0 0; font-size: 14px; color: #dbeafe; }
+        .wave-bottom { position: absolute; bottom: -1px; left: 0; width: 100%; overflow: hidden; line-height: 0; }
+        .wave-bottom svg { position: relative; display: block; width: calc(100% + 1.3px); height: 44px; }
+
+        .container {
+            width: 94%; max-width: 880px; margin: -35px auto 0 auto;
+            background: var(--card); border-radius: 20px;
+            box-shadow: 0 15px 40px rgba(0,51,128,0.1);
+            padding: 32px; position: relative; z-index: 2;
+            border: 1px solid rgba(0,51,128,0.12);
+        }
+
+        .step-indicator { display: flex; justify-content: space-between; margin-bottom: 26px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; gap: 8px; }
+        .step {
+            flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+            font-weight: 600; color: #94a3b8; font-size: 14px; padding: 10px 8px;
+            border-radius: 12px; transition: 0.3s; text-align: center;
+        }
+        .step-num {
+            width: 28px; height: 28px; border-radius: 50%; background: #f1f5f9; color: #64748b;
+            display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0;
+        }
+        .step.active { background: #eff6ff; color: var(--mu-blue); border: 1px solid rgba(180,151,90,0.4); }
+        .step.active .step-num { background: linear-gradient(135deg, var(--mu-blue), var(--mu-blue-light)); color: #fff; border: 2px solid var(--mu-gold); }
+
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.35s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        h2 { color: var(--mu-blue-dark); font-size: 20px; margin-top: 0; margin-bottom: 18px; }
+        h3.sub { color: var(--mu-blue); font-size: 16px; margin: 22px 0 12px 0; padding: 7px 12px; background: #eff6ff; border-left: 4px solid var(--mu-gold); }
+
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+        .form-group { margin-bottom: 16px; }
+        label { display: block; font-weight: 600; margin-bottom: 6px; color: var(--mu-blue-dark); font-size: 15px; }
+        input[type="text"], input[type="number"], select {
+            width: 100%; padding: 12px 14px; border: 1.5px solid #cbd5e1; background: #f8fafc;
+            border-radius: 10px; font-size: 15px; color: var(--text); transition: 0.2s;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--mu-blue); box-shadow: 0 0 0 3px rgba(0,51,128,0.12); background: #fff; }
+
+        .choice-card {
+            background: #f8fafc; padding: 14px 18px; border-radius: 14px;
+            border: 1px solid #cbd5e1; border-left: 4px solid var(--mu-gold); margin-bottom: 16px;
+        }
+        .choice-card label.opt {
+            font-weight: 400; display: flex; align-items: flex-start; gap: 10px;
+            margin-bottom: 10px; cursor: pointer; color: #1e293b; line-height: 1.45;
+        }
+        .choice-card input[type="checkbox"], .choice-card input[type="radio"] {
+            accent-color: var(--mu-blue); width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0;
+        }
+
+        /* Thai-FRAT */
+        .frat-item { border: 1px solid #cbd5e1; border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+        .frat-item:nth-child(odd) .frat-title { background: #d6eaf8; }
+        .frat-item:nth-child(even) .frat-title { background: #efe4bd; }
+        .frat-title { padding: 9px 14px; font-weight: 700; color: var(--mu-blue-dark); display: flex; justify-content: space-between; gap: 8px; }
+        .frat-title .pt { color: var(--mu-blue); font-size: 13px; white-space: nowrap; }
+        .frat-body { padding: 10px 14px 4px 14px; background: #fff; }
+        .frat-body label.opt { font-weight: 400; display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; cursor: pointer; line-height: 1.45; font-size: 14.5px; }
+        .frat-body input[type="radio"] { accent-color: var(--mu-blue); width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
+        .frat-total { text-align: right; font-weight: 700; color: var(--mu-blue-dark); font-size: 16px; margin: 4px 0 6px 0; }
+        .frat-note { font-size: 12.5px; color: var(--text-muted); margin-bottom: 12px; }
+
+        .btn {
+            background: linear-gradient(135deg, var(--mu-blue-dark) 0%, var(--mu-blue) 100%);
+            color: #fff; border: 1.5px solid var(--mu-gold); padding: 12px 24px; border-radius: 999px;
+            font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(0,51,128,0.2);
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn:hover { transform: translateY(-1px); background: linear-gradient(135deg, var(--mu-blue) 0%, var(--mu-blue-light) 100%); }
+        .btn-secondary { background: #fff; color: var(--mu-blue); border: 1.5px solid var(--mu-blue); box-shadow: none; }
+        .btn-secondary:hover { background: #eff6ff; }
+        .btn-success { background: linear-gradient(135deg, #047857, #059669); border-color: #a7f3d0; }
+        .btn-danger { background: linear-gradient(135deg, #b91c1c, #dc2626); border-color: #fecaca; }
+        .btn-group { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; padding-top: 18px; border-top: 1px solid #e2e8f0; }
+
+        .instruction-box {
+            background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid var(--mu-blue);
+            padding: 12px 16px; border-radius: 10px; font-size: 14px; color: #1e3a8a; margin-bottom: 16px; line-height: 1.6;
+        }
+        .video-wrapper {
+            position: relative; width: 100%; max-width: 680px; margin: 0 auto; background: #050f24;
+            border-radius: 16px; overflow: hidden; border: 2px solid var(--mu-gold);
+            box-shadow: 0 10px 25px rgba(0,31,77,0.18); min-height: 260px;
+        }
+        video { width: 100%; display: block; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .hud {
+            position: absolute; top: 10px; left: 10px; background: rgba(0,24,61,0.85); color: #fff;
+            padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.6;
+            backdrop-filter: blur(6px); border: 1px solid rgba(180,151,90,0.5); z-index: 5;
+        }
+        .hud span { font-weight: 700; color: #fcd34d; font-size: 14px; }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+
+        /* ใบรายงาน */
+        .medical-report { border: 1px solid #cbd5e1; border-top: 5px solid var(--mu-blue); padding: 28px; border-radius: 10px; background: #fff; position: relative; overflow: hidden; }
+        .report-watermark { position: absolute; top: 52%; left: 50%; transform: translate(-50%,-50%); width: 340px; height: 340px; opacity: 0.08; pointer-events: none; z-index: 0; object-fit: contain; }
+        .report-content { position: relative; z-index: 1; }
+        .report-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--mu-blue); padding-bottom: 14px; margin-bottom: 18px; gap: 14px; }
+        .report-header-left { display: flex; align-items: center; gap: 14px; }
+        .report-logo { width: 66px; height: 66px; object-fit: contain; flex-shrink: 0; }
+        .report-title-main { font-size: 18px; font-weight: 700; color: var(--mu-blue-dark); margin: 0; line-height: 1.3; }
+        .report-title-sub { font-size: 12px; color: var(--mu-gold); font-weight: 700; margin: 3px 0 0 0; }
+        .report-meta { text-align: right; font-size: 12.5px; color: #334155; line-height: 1.6; flex-shrink: 0; }
+
+        .table-responsive { width: 100%; overflow-x: auto; margin-bottom: 18px; }
+        .patient-table, .clinical-table { width: 100%; border-collapse: collapse; font-size: 14px; background: rgba(255,255,255,0.88); }
+        .patient-table td { padding: 8px 12px; border: 1px solid #cbd5e1; }
+        .patient-table td.label-col { background-color: rgba(239,246,255,0.9); font-weight: 600; width: 18%; color: var(--mu-blue-dark); white-space: nowrap; }
+        .clinical-table th, .clinical-table td { padding: 9px 12px; border: 1px solid #cbd5e1; text-align: left; }
+        .clinical-table th { background-color: var(--mu-blue); font-weight: 700; color: #fff; border-color: var(--mu-blue); }
+        .clinical-table td.center, .clinical-table th.center { text-align: center; }
+
+        .diagnosis-box { padding: 14px 18px; border-radius: 8px; margin-bottom: 18px; border: 1px solid; border-left-width: 6px; }
+        .risk-high { background: rgba(254,242,242,0.95); border-color: #dc2626; }
+        .risk-medium { background: rgba(255,251,235,0.95); border-color: #d97706; }
+        .risk-low { background: rgba(236,253,245,0.95); border-color: #059669; }
+
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+        .badge-ok { background: #d1fae5; color: #065f46; }
+        .badge-warn { background: #fef3c7; color: #92400e; }
+        .badge-bad { background: #fee2e2; color: #991b1b; }
+
+        .section-heading { font-size: 15px; font-weight: 700; color: var(--mu-blue-dark); background: rgba(239,246,255,0.95); padding: 7px 12px; border-left: 4px solid var(--mu-gold); margin: 16px 0 10px 0; }
+        .signature-section { display: flex; justify-content: space-between; gap: 20px; margin-top: 34px; padding-top: 12px; font-size: 14px; color: #0f172a; }
+        .sig-box { text-align: center; flex: 1; max-width: 250px; }
+        .sig-line { border-bottom: 1px dotted #475569; height: 32px; margin-bottom: 6px; }
+        .disclaimer-footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 11px; color: #64748b; text-align: center; }
+        .advice-list { margin: 8px 0 15px 0; padding-left: 22px; line-height: 1.75; font-size: 14px; color: #1e293b; }
+
+        @media (max-width: 680px) {
+            .hero-header { padding: 22px 16px 65px 16px; }
+            .hero-inner { flex-direction: column; text-align: center; gap: 12px; }
+            .hero-text { text-align: center; }
+            .hero-header h1 { font-size: 19px; }
+            .container { padding: 20px 16px; width: 95%; margin-top: -30px; }
+            .step-indicator { flex-direction: column; gap: 6px; }
+            .step { justify-content: flex-start; padding: 8px 12px; }
+            .form-grid, .form-grid-3 { grid-template-columns: 1fr; gap: 0; }
+            .btn-group { flex-direction: column-reverse; }
+            .btn-group .btn { width: 100%; }
+            .controls .btn { width: 100%; }
+            .hud { position: static; border-radius: 0; border: none; border-bottom: 1px solid var(--mu-gold); }
+            .medical-report { padding: 18px 14px; }
+            .report-header { flex-direction: column; align-items: flex-start; }
+            .report-meta { text-align: left; }
+            .signature-section { flex-direction: column; align-items: center; gap: 24px; }
+            .sig-box { width: 100%; }
+        }
+
+        @media print {
+            @page { size: A4 portrait; margin: 0; }
+            body { background: #fff !important; padding: 12mm 15mm !important; margin: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .hero-header, .step-indicator, .no-print, .bg-shape-1, .bg-shape-2 { display: none !important; }
+            .container { box-shadow: none !important; padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; border: none !important; }
+            .medical-report { border: none !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="bg-shape-1"></div>
+<div class="bg-shape-2"></div>
+
+<header class="hero-header no-print">
+    <div class="hero-inner">
+        <div class="hero-logo-box">
+            <img src="Mahidol_U.svg.webp" onerror="this.onerror=null; this.src='https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Mahidol_U.svg/500px-Mahidol_U.svg.png';" alt="โลโก้มหาวิทยาลัยมหิดล">
+        </div>
+        <div class="hero-text">
+            <span class="hero-badge">MAHIDOL UNIVERSITY • AI BIOMECHANICS</span>
+            <h1>SCAN2SAVE</h1>
+            <p>แบบประเมิน Thai-FRAT • Timed Up and Go (TUG) • มุมข้อเข่า • ดัชนีมวลกาย (BMI)</p>
+        </div>
+    </div>
+    <div class="wave-bottom">
+        <svg viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <path d="M321.39,56.44c58-10.79,114.16-30.13,172-41.86,82.39-16.72,168.19-17.73,250.45-.39C823.78,31,906.67,72,985.66,92.83c70.05,18.48,146.53,26.09,214.34,3V120H0V95.8C59.71,118.08,130.83,119.3,192.39,105.7,236.4,95.98,278.4,74.5,321.39,56.44Z" fill="#eef3fa"></path>
+        </svg>
+    </div>
+</header>
+
+<div class="container">
+    <div class="step-indicator no-print">
+        <div class="step active" id="ind-1"><div class="step-num">1</div><span>ข้อมูลผู้ถูกประเมิน/ผู้ประเมิน</span></div>
+        <div class="step" id="ind-2"><div class="step-num">2</div><span>Thai-FRAT และวิดีโอ TUG</span></div>
+        <div class="step" id="ind-3"><div class="step-num">3</div><span>ประเมินผลและคำแนะนำ</span></div>
+    </div>
+
+    <!-- ==================== หน้า 1 ==================== -->
+    <div class="page active" id="page-1">
+        <h2>หน้า 1: ข้อมูลส่วนตัว</h2>
+
+        <h3 class="sub">ข้อมูลส่วนตัวผู้ถูกประเมิน</h3>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>ชื่อ - นามสกุล <span style="color:#dc2626">*</span></label>
+                <input type="text" id="userName" placeholder="เช่น นายสมชาย ใจดี">
+            </div>
+            <div class="form-group">
+                <label>เพศ <span style="color:#dc2626">*</span></label>
+                <select id="userGender">
+                    <option value="ชาย">ชาย</option>
+                    <option value="หญิง">หญิง</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-grid-3">
+            <div class="form-group">
+                <label>อายุ (ปี) <span style="color:#dc2626">*</span></label>
+                <input type="number" id="userAge" placeholder="เช่น 68" min="1" max="120">
+            </div>
+            <div class="form-group">
+                <label>น้ำหนัก (กก.) <span style="color:#dc2626">*</span></label>
+                <input type="number" id="userWeight" placeholder="เช่น 62" min="10" max="300" step="0.1">
+            </div>
+            <div class="form-group">
+                <label>ส่วนสูง (ซม.) <span style="color:#dc2626">*</span></label>
+                <input type="number" id="userHeight" placeholder="เช่น 158" min="50" max="250" step="0.1">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>โรคประจำตัว (โปรดระบุ ถ้าไม่มีให้เขียนว่า ไม่มี)</label>
+            <input type="text" id="userCondition" placeholder="เช่น ความดันโลหิตสูง, เบาหวาน, ข้อเข่าเสื่อม หรือ ไม่มี">
+        </div>
+        <div class="form-group">
+            <label>ยาที่รับประทานเป็นประจำ (โปรดระบุ ถ้าไม่มีให้เขียนว่า ไม่มี)</label>
+            <input type="text" id="userMeds" placeholder="เช่น Amlodipine, Metformin หรือ ไม่มี">
+        </div>
+
+        <div class="choice-card">
+            <label style="margin-bottom: 10px; color: var(--mu-blue);">อุปกรณ์ช่วยเดิน (เลือก 1 ข้อ)</label>
+            <label class="opt"><input type="radio" name="walkAid" value="none" checked onchange="toggleAid()"> ไม่ใช้อุปกรณ์ช่วยเดิน</label>
+            <label class="opt"><input type="radio" name="walkAid" value="use" onchange="toggleAid()"> ใช้อุปกรณ์ช่วยพยุงเดิน (โปรดระบุ)</label>
+            <input type="text" id="walkAidDetail" placeholder="เช่น ไม้เท้า 1 ขา, วอล์คเกอร์, ไม้เท้า 4 ขา" style="display:none; margin-top:4px;">
+        </div>
+
+        <h3 class="sub">ข้อมูลผู้ประเมิน</h3>
+        <div class="form-grid-3">
+            <div class="form-group">
+                <label>ความสัมพันธ์กับผู้ถูกประเมิน</label>
+                <input type="text" id="assessorRelation" placeholder="เช่น บุตร, หลาน, ผู้ดูแล">
+            </div>
+            <div class="form-group">
+                <label>อายุผู้ประเมิน (ปี)</label>
+                <input type="number" id="assessorAge" placeholder="เช่น 35" min="1" max="120">
+            </div>
+            <div class="form-group">
+                <label>ระดับการศึกษา</label>
+                <select id="assessorEdu">
+                    <option value="ต่ำกว่าประถมศึกษา">ต่ำกว่าประถมศึกษา</option>
+                    <option value="ประถมศึกษา">ประถมศึกษา</option>
+                    <option value="มัธยมศึกษาตอนต้น">มัธยมศึกษาตอนต้น</option>
+                    <option value="มัธยมศึกษาตอนปลาย / ปวช.">มัธยมศึกษาตอนปลาย / ปวช.</option>
+                    <option value="ปวส. / อนุปริญญา">ปวส. / อนุปริญญา</option>
+                    <option value="ปริญญาตรี" selected>ปริญญาตรี</option>
+                    <option value="สูงกว่าปริญญาตรี">สูงกว่าปริญญาตรี</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="btn-group" style="justify-content: flex-end;">
+            <button class="btn" onclick="goToPage(2)">ถัดไป: แบบประเมิน Thai-FRAT และวิดีโอ &rarr;</button>
+        </div>
+    </div>
+
+    <!-- ==================== หน้า 2 ==================== -->
+    <div class="page" id="page-2">
+        <h2>หน้า 2: แบบประเมินและถ่ายวิดีโอ</h2>
+
+        <h3 class="sub">ส่วนที่ 1: แบบประเมินความเสี่ยงต่อการพลัดตกหกล้มในผู้สูงอายุ (Thai-FRAT)</h3>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>1. เพศ</span><span class="pt">ตอบอัตโนมัติจากหน้า 1</span></div>
+            <div class="frat-body"><p id="frat-sex-text" style="margin:0 0 10px 0; font-size:14.5px;">-</p></div>
+        </div>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>2. การมองเห็นบกพร่อง</span></div>
+            <div class="frat-body">
+                <label class="opt"><input type="radio" name="f2" value="1" onchange="updateFrat()"> ไม่สามารถอ่านตัวเลขที่ระยะ 6/12 เมตร ได้มากกว่าครึ่งหนึ่ง (1 คะแนน)</label>
+                <label class="opt"><input type="radio" name="f2" value="0" onchange="updateFrat()"> อ่านตัวเลขที่ระยะ 6/12 เมตร ได้มากกว่าครึ่งหนึ่ง (0 คะแนน)</label>
+            </div>
+        </div>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>3. การทรงตัวบกพร่อง</span></div>
+            <div class="frat-body">
+                <label class="opt"><input type="radio" name="f3" value="2" onchange="updateFrat()"> ยืนต่อเท้าเป็นเส้นตรงไม่ได้ หรือยืนได้ไม่ถึง 10 วินาที (2 คะแนน)</label>
+                <label class="opt"><input type="radio" name="f3" value="0" onchange="updateFrat()"> ยืนต่อเท้าเป็นเส้นตรงได้นาน 10 วินาที (0 คะแนน)</label>
+            </div>
+        </div>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>4. การใช้ยา</span></div>
+            <div class="frat-body">
+                <label class="opt"><input type="radio" name="f4" value="1" onchange="updateFrat()"> กินยาต่อไปนี้ตั้งแต่ 1 ชนิดขึ้นไป ได้แก่ ยานอนหลับ ยาคลายกล้ามเนื้อ/ยาก่อมประสาท ยาลดความดันโลหิต ยาขับปัสสาวะ หรือกินยาชนิดใดก็ได้ ตั้งแต่ 4 ชนิดขึ้นไป (ไม่รวมวิตามิน) (1 คะแนน)</label>
+                <label class="opt"><input type="radio" name="f4" value="0" onchange="updateFrat()"> ไม่กินยาต่อไปนี้ ได้แก่ ยานอนหลับ ยาคลายกล้ามเนื้อ/ยาก่อมประสาท ยาลดความดันโลหิต ยาขับปัสสาวะ หรือกินยาชนิดใดก็ได้ แต่น้อยกว่า 4 ชนิด (0 คะแนน)</label>
+            </div>
+        </div>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>5. ประวัติการหกล้ม</span></div>
+            <div class="frat-body">
+                <label class="opt"><input type="radio" name="f5" value="5" onchange="updateFrat()"> มีประวัติหกล้มตั้งแต่ 2 ครั้งขึ้นไปใน 6 เดือนที่ผ่านมา (5 คะแนน)</label>
+                <label class="opt"><input type="radio" name="f5" value="0" onchange="updateFrat()"> ไม่มี (0 คะแนน)</label>
+            </div>
+        </div>
+
+        <div class="frat-item">
+            <div class="frat-title"><span>6. สภาพบ้านที่อยู่อาศัย</span></div>
+            <div class="frat-body">
+                <label class="opt"><input type="radio" name="f6" value="1" onchange="updateFrat()"> อยู่บ้านยกพื้นสูงตั้งแต่ 1.5 เมตรขึ้นไป ต้องขึ้นลงโดยใช้บันได (1 คะแนน)</label>
+                <label class="opt"><input type="radio" name="f6" value="0" onchange="updateFrat()"> ไม่ได้อยู่บ้านลักษณะดังกล่าว (0 คะแนน)</label>
+            </div>
+        </div>
+
+        <div class="frat-total">คะแนนรวม Thai-FRAT: <span id="frat-live-total">0</span> / 11</div>
+        <div class="frat-note">อ้างอิง: Thai falls risk assessment test (Thai-FRAT) developed for community-dwelling Thai elderly | คะแนนรวม 4 – 11 คะแนน มีความเสี่ยงต่อการพลัดตกหกล้ม</div>
+
+        <h3 class="sub">ส่วนที่ 2: ถ่ายวิดีโอทดสอบ TUG และวัดมุมข้อเข่า</h3>
+        <div class="instruction-box">
+            <strong>คำแนะนำการตั้งกล้อง:</strong> ตั้งกล้องใน <strong>มุมด้านข้าง (Side View)</strong> ให้เห็นลำตัว สะโพก ข้อเข่า และข้อเท้าชัดเจน เริ่มจากท่านั่งเก้าอี้ เมื่อลุกขึ้นยืนระบบจะเริ่มจับเวลาอัตโนมัติ เดินไปกลับระยะ 3 เมตร แล้วนั่งลงเก้าอี้ตามเดิม<br>
+            <strong>ระบบตรวจจับ:</strong> เวลา TUG, มุมงอเข่า (Flexion) และมุมเหยียดเข่า (Extension) &nbsp;|&nbsp; ค่าปกติ: Flexion 130° / Extension 0°
+        </div>
+
+        <div class="video-wrapper">
+            <div class="hud">
+                <div>สถานะท่าทาง: <span id="posture-status">รอเปิดกล้องหรืออัปโหลดวิดีโอ...</span></div>
+                <div>เวลา TUG: <span id="tug-timer">0.00</span> วินาที</div>
+                <div>มุมงอเข่าปัจจุบัน: <span id="knee-angle">-</span>°</div>
+                <div>Flexion สูงสุด: <span id="max-flex">-</span>° | Extension: <span id="min-ext">-</span>° | ROM: <span id="knee-rom">0</span>°</div>
+            </div>
+            <video id="input_video" playsinline muted></video>
+            <canvas id="output_canvas"></canvas>
+        </div>
+
+        <div class="controls">
+            <button class="btn" onclick="startCamera()">เปิดกล้องเว็บแคม / กล้องมือถือ</button>
+            <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
+                อัปโหลดไฟล์วิดีโอ
+                <input type="file" accept="video/*" style="display:none" onchange="handleVideoUpload(event)">
+            </label>
+            <button class="btn btn-success" id="manual-timer-btn" onclick="toggleManualTimer()">เริ่มจับเวลาเอง</button>
+            <button class="btn btn-secondary" onclick="resetTimer()">รีเซ็ตค่า</button>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-secondary" onclick="goToPage(1)">&larr; ย้อนกลับแก้ไขข้อมูล</button>
+            <button class="btn" onclick="calculateAndShowResult()">สรุปผลและออกใบรายงาน &rarr;</button>
+        </div>
+    </div>
+
+    <!-- ==================== หน้า 3 ==================== -->
+    <div class="page" id="page-3">
+        <div class="medical-report">
+            <img class="report-watermark" src="Mahidol_U.svg.webp" onerror="this.onerror=null; this.src='https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Mahidol_U.svg/500px-Mahidol_U.svg.png';" alt="ลายน้ำ">
+
+            <div class="report-content">
+                <div class="report-header">
+                    <div class="report-header-left">
+                        <img class="report-logo" src="Mahidol_U.svg.webp" onerror="this.onerror=null; this.src='https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Mahidol_U.svg/500px-Mahidol_U.svg.png';" alt="โลโก้">
+                        <div>
+                            <h2 class="report-title-main">ใบรายงานผลการประเมินความเสี่ยงพลัดตกหกล้มและองศาข้อเข่า</h2>
+                            <p class="report-title-sub">Mahidol University • Thai-FRAT, TUG, Knee ROM & BMI Report</p>
+                        </div>
+                    </div>
+                    <div class="report-meta">
+                        <strong>วันที่ประเมิน:</strong> <span id="rep-date">-</span><br>
+                        <strong>เวลา:</strong> <span id="rep-time">-</span>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="patient-table">
+                        <tr>
+                            <td class="label-col">ชื่อ - นามสกุล</td>
+                            <td style="width: 32%;" id="rep-name">-</td>
+                            <td class="label-col">เพศ / อายุ</td>
+                            <td id="rep-gender-age">-</td>
+                        </tr>
+                        <tr>
+                            <td class="label-col">น้ำหนัก / ส่วนสูง</td>
+                            <td id="rep-wh">-</td>
+                            <td class="label-col">BMI</td>
+                            <td id="rep-bmi-head">-</td>
+                        </tr>
+                        <tr>
+                            <td class="label-col">โรคประจำตัว</td>
+                            <td colspan="3" id="rep-condition">-</td>
+                        </tr>
+                        <tr>
+                            <td class="label-col">ยาประจำ</td>
+                            <td colspan="3" id="rep-meds">-</td>
+                        </tr>
+                        <tr>
+                            <td class="label-col">อุปกรณ์ช่วยเดิน</td>
+                            <td colspan="3" id="rep-aid">-</td>
+                        </tr>
+                        <tr>
+                            <td class="label-col">ผู้ประเมิน</td>
+                            <td colspan="3" id="rep-assessor">-</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="diagnosis-box" id="rep-risk-box">
+                    <div style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 4px;">ผลการประเมินความเสี่ยงพลัดตกหกล้มโดยรวม (OVERALL FALL RISK):</div>
+                    <div style="font-size: 20px; font-weight: 700;" id="rep-risk-level">-</div>
+                    <div style="font-size: 14px; margin-top: 5px; color: #1e293b;" id="rep-risk-reason">-</div>
+                </div>
+
+                <div class="section-heading">1. แบบประเมิน Thai-FRAT</div>
+                <div class="table-responsive">
+                    <table class="clinical-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 40%;">ปัจจัยเสี่ยง</th>
+                                <th>ผลที่พบ</th>
+                                <th class="center" style="width: 16%;">คะแนน</th>
+                            </tr>
+                        </thead>
+                        <tbody id="frat-table-body"></tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" style="text-align:right;"><strong>คะแนนรวม (เต็ม 11)</strong></td>
+                                <td class="center"><strong id="rep-frat-total" style="font-size:16px;">-</strong></td>
+                            </tr>
+                            <tr>
+                                <td colspan="2" style="text-align:right;"><strong>การแปลผล (4 – 11 คะแนน = เสี่ยงต่อการพลัดตกหกล้ม)</strong></td>
+                                <td class="center" id="status-frat">-</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="section-heading">2. การทดสอบ TUG และมุมข้อเข่าจากวิดีโอ (Knee Kinematics)</div>
+                <div class="table-responsive">
+                    <table class="clinical-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 34%;">รายการตรวจวัด</th>
+                                <th class="center" style="width: 20%;">ค่าที่วัดได้</th>
+                                <th class="center" style="width: 26%;">เกณฑ์ปกติ</th>
+                                <th class="center" style="width: 20%;">การแปลผล</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>เวลา TUG</strong><br><span style="font-size:12px; color:#64748b;">(ลุกยืน เดิน 3 เมตร กลับมานั่ง)</span></td>
+                                <td class="center"><strong id="rep-tug" style="font-size:16px;">-</strong> วินาที</td>
+                                <td class="center">&lt; 12.0 วินาที (ปกติ)<br>&ge; 13.5 วินาที (เสี่ยงสูง)</td>
+                                <td class="center" id="status-tug">-</td>
+                            </tr>
+                            <tr>
+                                <td><strong>มุมงอเข่าสูงสุด (Flexion)</strong></td>
+                                <td class="center"><strong id="rep-flex" style="font-size:16px;">-</strong> องศา</td>
+                                <td class="center">130° (ค่าปกติ)</td>
+                                <td class="center" id="status-flex">-</td>
+                            </tr>
+                            <tr>
+                                <td><strong>มุมเหยียดเข่า (Extension)</strong></td>
+                                <td class="center"><strong id="rep-ext" style="font-size:16px;">-</strong> องศา</td>
+                                <td class="center">0° (ค่าปกติ)</td>
+                                <td class="center" id="status-ext">-</td>
+                            </tr>
+                            <tr>
+                                <td><strong>พิสัยการเคลื่อนไหวข้อเข่า (ROM)</strong><br><span style="font-size:12px; color:#64748b;">(Flexion − Extension)</span></td>
+                                <td class="center"><strong id="rep-rom" style="font-size:16px;">-</strong> องศา</td>
+                                <td class="center">130° (0° – 130°)</td>
+                                <td class="center" id="status-rom">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="font-size:12px; color:#64748b; margin:-8px 0 14px 0;">หมายเหตุ: มุม Flexion/Extension วัดจากวิดีโอระหว่างทำ TUG (การลุก-เดิน-นั่ง) ซึ่งอาจไม่ถึงองศางอสูงสุดของข้อเข่า (130°) ควรแปลผลร่วมกับการตรวจโดยบุคลากรทางการแพทย์</div>
+
+                <div class="section-heading">3. ดัชนีมวลกาย (BMI)</div>
+                <div class="table-responsive">
+                    <table class="clinical-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 34%;">รายการ</th>
+                                <th class="center" style="width: 20%;">ค่าที่ได้</th>
+                                <th class="center" style="width: 26%;">เกณฑ์ (คนเอเชีย)</th>
+                                <th class="center" style="width: 20%;">การแปลผล</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>BMI</strong><br><span style="font-size:12px; color:#64748b;">น้ำหนัก (กก.) ÷ ส่วนสูง (ม.)²</span></td>
+                                <td class="center"><strong id="rep-bmi" style="font-size:16px;">-</strong> กก./ม.²</td>
+                                <td class="center" style="font-size:12.5px;">&lt;18.5 น้ำหนักน้อย<br>18.5–22.9 ปกติ<br>23.0–24.9 น้ำหนักเกิน<br>&ge;25.0 อ้วน</td>
+                                <td class="center" id="status-bmi">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="section-heading">4. คำแนะนำการออกกำลังกายและการดูแลตามผลการประเมิน</div>
+                <ul id="rep-advice" class="advice-list"></ul>
+
+                <div class="section-heading">5. คำแนะนำตามระดับ BMI</div>
+                <ul id="rep-bmi-advice" class="advice-list"></ul>
+
+                <div class="signature-section">
+                    <div class="sig-box">
+                        <div class="sig-line"></div>
+                        <div>( <span id="rep-assessor-sig">......................................................</span> )</div>
+                        <div style="font-size: 12px; color: var(--mu-blue); font-weight: 600;">ผู้ประเมิน</div>
+                    </div>
+                    <div class="sig-box">
+                        <div class="sig-line"></div>
+                        <div>( <span id="rep-patient-sig">......................................................</span> )</div>
+                        <div style="font-size: 12px; color: var(--mu-blue); font-weight: 600;">ผู้ถูกประเมิน</div>
+                    </div>
+                </div>
+
+                <div class="disclaimer-footer">
+                    หมายเหตุ: รายงานนี้สร้างจากแบบประเมิน Thai-FRAT และระบบตรวจจับท่าทางด้วยปัญญาประดิษฐ์ (AI Pose Estimation) เพื่อการคัดกรองเบื้องต้นเท่านั้น ไม่สามารถใช้ทดแทนการวินิจฉัยทางการแพทย์ได้ ผู้ที่ได้คะแนน Thai-FRAT 4 – 11 คะแนน ควรขอรับคำแนะนำจากเจ้าหน้าที่หรือบุคลากรสาธารณสุข
+                </div>
+            </div>
+        </div>
+
+        <div class="btn-group no-print">
+            <button class="btn btn-secondary" onclick="goToPage(2)">&larr; กลับไปประเมินใหม่</button>
+            <button class="btn btn-success" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* ---------- การนำทางหน้า ---------- */
+    function goToPage(pageNum) {
+        if (pageNum === 2) {
+            const name = document.getElementById('userName').value.trim();
+            const age = document.getElementById('userAge').value;
+            const w = document.getElementById('userWeight').value;
+            const h = document.getElementById('userHeight').value;
+            if (!name || !age || !w || !h) {
+                alert('กรุณากรอก ชื่อ-นามสกุล อายุ น้ำหนัก และส่วนสูง ให้ครบก่อนครับ');
+                return;
+            }
+            updateFrat();
+        }
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+        document.getElementById('page-' + pageNum).classList.add('active');
+        document.getElementById('ind-' + pageNum).classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleAid() {
+        const use = document.querySelector('input[name="walkAid"]:checked').value === 'use';
+        document.getElementById('walkAidDetail').style.display = use ? 'block' : 'none';
+    }
+
+    /* ---------- Thai-FRAT ---------- */
+    function getRadio(name) {
+        const el = document.querySelector('input[name="' + name + '"]:checked');
+        return el ? parseInt(el.value) : null;
+    }
+
+    function updateFrat() {
+        const gender = document.getElementById('userGender').value;
+        const sexScore = gender === 'หญิง' ? 1 : 0;
+        document.getElementById('frat-sex-text').innerText =
+            gender === 'หญิง' ? 'หญิง (1 คะแนน)' : 'ชาย (0 คะแนน)';
+        let total = sexScore;
+        ['f2', 'f3', 'f4', 'f5', 'f6'].forEach(n => { const v = getRadio(n); if (v !== null) total += v; });
+        document.getElementById('frat-live-total').innerText = total;
+    }
+
+    /* ---------- ตัวแปรกล้อง / TUG ---------- */
+    let isTimerRunning = false;
+    let startTime = 0;
+    let elapsedTime = 0;
+    let timerInterval = null;
+    let postureHistory = [];
+    let hasStoodUp = false;
+
+    // เก็บเป็นมุมภายในข้อเข่า (180° = เหยียดตรง) แล้วแปลงเป็น Flexion = 180 - มุมภายใน
+    let minKneeAngle = 180;
+    let maxKneeAngle = 0;
+
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    let camera = null;
+    let isProcessingVideo = false;
+
+    function calculateAngle(a, b, c) {
+        const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+        let angle = Math.abs(radians * 180.0 / Math.PI);
+        if (angle > 180.0) angle = 360 - angle;
+        return angle;
+    }
+
+    function startTimer() {
+        if (!isTimerRunning) {
+            isTimerRunning = true;
+            startTime = performance.now() - (elapsedTime * 1000);
+            timerInterval = setInterval(() => {
+                elapsedTime = (performance.now() - startTime) / 1000;
+                document.getElementById('tug-timer').innerText = elapsedTime.toFixed(2);
+            }, 50);
+            document.getElementById('manual-timer-btn').innerText = 'หยุดจับเวลา';
+            document.getElementById('manual-timer-btn').className = 'btn btn-danger';
+        }
+    }
+
+    function stopTimer() {
+        if (isTimerRunning) {
+            isTimerRunning = false;
+            clearInterval(timerInterval);
+            document.getElementById('manual-timer-btn').innerText = 'จับเวลาต่อ';
+            document.getElementById('manual-timer-btn').className = 'btn btn-success';
+        }
+    }
+
+    function toggleManualTimer() {
+        if (isTimerRunning) stopTimer(); else startTimer();
+    }
+
+    function resetTimer() {
+        stopTimer();
+        elapsedTime = 0;
+        hasStoodUp = false;
+        postureHistory = [];
+        minKneeAngle = 180;
+        maxKneeAngle = 0;
+
+        document.getElementById('tug-timer').innerText = '0.00';
+        document.getElementById('posture-status').innerText = 'รอสัญญาณภาพ...';
+        document.getElementById('knee-angle').innerText = '-';
+        document.getElementById('knee-rom').innerText = '0';
+        document.getElementById('max-flex').innerText = '-';
+        document.getElementById('min-ext').innerText = '-';
+        document.getElementById('manual-timer-btn').innerText = 'เริ่มจับเวลาเอง';
+        document.getElementById('manual-timer-btn').className = 'btn btn-success';
+    }
+
+    function onResults(results) {
+        canvasElement.width = videoElement.videoWidth || 640;
+        canvasElement.height = videoElement.videoHeight || 480;
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+        if (results.poseLandmarks) {
+            const lm = results.poseLandmarks;
+            drawConnectors(canvasCtx, lm, POSE_CONNECTIONS, {color: 'rgba(255,255,255,0.5)', lineWidth: 2});
+            drawLandmarks(canvasCtx, lm, {color: '#60a5fa', lineWidth: 1, radius: 3});
+
+            const leftVis = (lm[23].visibility + lm[25].visibility + lm[27].visibility) / 3;
+            const rightVis = (lm[24].visibility + lm[26].visibility + lm[28].visibility) / 3;
+
+            let hip, knee, ankle, sideLabel;
+            if (leftVis >= rightVis) { hip = lm[23]; knee = lm[25]; ankle = lm[27]; sideLabel = "ซ้าย"; }
+            else { hip = lm[24]; knee = lm[26]; ankle = lm[28]; sideLabel = "ขวา"; }
+
+            if (hip.visibility > 0.5 && knee.visibility > 0.5 && ankle.visibility > 0.5) {
+                const angle = calculateAngle(hip, knee, ankle);   // มุมภายใน (180 = เหยียดตรง)
+                const interior = Math.round(angle);
+                const flexionNow = 180 - interior;                // Flexion (0 = เหยียดตรง)
+
+                if (interior > maxKneeAngle) maxKneeAngle = interior;
+                if (interior < minKneeAngle) minKneeAngle = interior;
+
+                const maxFlex = 180 - minKneeAngle;
+                const minExt = 180 - maxKneeAngle;
+                const rom = Math.max(0, maxFlex - minExt);
+
+                document.getElementById('knee-angle').innerText = `${flexionNow} (${sideLabel})`;
+                document.getElementById('max-flex').innerText = maxFlex;
+                document.getElementById('min-ext').innerText = minExt;
+                document.getElementById('knee-rom').innerText = rom;
+
+                const w = canvasElement.width;
+                const h = canvasElement.height;
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(hip.x * w, hip.y * h);
+                canvasCtx.lineTo(knee.x * w, knee.y * h);
+                canvasCtx.lineTo(ankle.x * w, ankle.y * h);
+                canvasCtx.strokeStyle = '#fbbf24';
+                canvasCtx.lineWidth = 6;
+                canvasCtx.stroke();
+
+                canvasCtx.beginPath();
+                canvasCtx.arc(knee.x * w, knee.y * h, 8, 0, 2 * Math.PI);
+                canvasCtx.fillStyle = '#003380';
+                canvasCtx.fill();
+                canvasCtx.strokeStyle = '#fbbf24';
+                canvasCtx.lineWidth = 3;
+                canvasCtx.stroke();
+
+                canvasCtx.fillStyle = '#fef08a';
+                canvasCtx.font = 'bold 22px Sarabun';
+                canvasCtx.fillText(`${flexionNow}°`, (knee.x * w) + 14, (knee.y * h) + 6);
+
+                const statusEl = document.getElementById('posture-status');
+                const currentPosture = angle < 135 ? 'SIT' : 'STAND';
+
+                postureHistory.push(currentPosture);
+                if (postureHistory.length > 5) postureHistory.shift();
+
+                const isStableSit = postureHistory.length === 5 && postureHistory.every(p => p === 'SIT');
+                const isStableStand = postureHistory.length === 5 && postureHistory.every(p => p === 'STAND');
+
+                if (isStableSit) {
+                    statusEl.innerText = 'กำลังนั่ง (Sitting)';
+                    statusEl.style.color = '#fbbf24';
+                    if (isTimerRunning && hasStoodUp && elapsedTime > 2.5) {
+                        stopTimer();
+                        statusEl.innerText = 'นั่งลงเรียบร้อย (จบการทดสอบ)';
+                        statusEl.style.color = '#34d399';
+                    }
+                } else if (isStableStand) {
+                    statusEl.innerText = 'กำลังยืน / เดิน (Standing/Walking)';
+                    statusEl.style.color = '#34d399';
+                    if (!isTimerRunning && !hasStoodUp) {
+                        hasStoodUp = true;
+                        startTimer();
+                    }
+                }
+            }
+        }
+        canvasCtx.restore();
+    }
+
+    const pose = new Pose({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`});
+    pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    pose.onResults(onResults);
+
+    function startCamera() {
+        resetTimer();
+        isProcessingVideo = false;
+        videoElement.src = "";
+        camera = new Camera(videoElement, {
+            onFrame: async () => { await pose.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start().catch(err => {
+            alert("ไม่สามารถเปิดกล้องได้ กรุณาตรวจสอบสิทธิ์การเข้าถึงกล้องบนเบราว์เซอร์ หรือเปิดผ่าน HTTPS / Localhost ครับ");
+        });
+    }
+
+    function handleVideoUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (camera) camera.stop();
+        resetTimer();
+
+        const url = URL.createObjectURL(file);
+        videoElement.src = url;
+        videoElement.onloadeddata = () => {
+            videoElement.play();
+            isProcessingVideo = true;
+            processVideoFrame();
+        };
+    }
+
+    async function processVideoFrame() {
+        if (!isProcessingVideo || videoElement.paused || videoElement.ended) return;
+        await pose.send({image: videoElement});
+        requestAnimationFrame(processVideoFrame);
+    }
+
+    /* ---------- คำนวณและแสดงผลหน้า 3 ---------- */
+    function badge(cls, text) { return `<span class="badge badge-${cls}">${text}</span>`; }
+    function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+    function calculateAndShowResult() {
+        // ตรวจว่าตอบ Thai-FRAT ครบ
+        const missing = ['f2', 'f3', 'f4', 'f5', 'f6'].filter(n => getRadio(n) === null);
+        if (missing.length > 0) {
+            alert('กรุณาตอบแบบประเมิน Thai-FRAT ให้ครบทุกข้อ (ข้อ 2 – 6) ก่อนสรุปผลครับ');
+            return;
+        }
+        stopTimer();
+
+        const now = new Date();
+        document.getElementById('rep-date').innerText = now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+        document.getElementById('rep-time').innerText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+
+        /* ข้อมูลส่วนตัว */
+        const name = document.getElementById('userName').value.trim();
+        const gender = document.getElementById('userGender').value;
+        const age = parseInt(document.getElementById('userAge').value) || 0;
+        const weight = parseFloat(document.getElementById('userWeight').value) || 0;
+        const heightCm = parseFloat(document.getElementById('userHeight').value) || 0;
+        const condition = document.getElementById('userCondition').value.trim() || 'ไม่ได้ระบุ';
+        const meds = document.getElementById('userMeds').value.trim() || 'ไม่ได้ระบุ';
+        const aidUse = document.querySelector('input[name="walkAid"]:checked').value === 'use';
+        const aidDetail = document.getElementById('walkAidDetail').value.trim();
+        const aRel = document.getElementById('assessorRelation').value.trim() || '-';
+        const aAge = document.getElementById('assessorAge').value;
+        const aEdu = document.getElementById('assessorEdu').value;
+
+        document.getElementById('rep-name').innerText = name;
+        document.getElementById('rep-gender-age').innerText = `${gender} / ${age > 0 ? age + ' ปี' : '-'}`;
+        document.getElementById('rep-wh').innerText = `${weight} กก. / ${heightCm} ซม.`;
+        document.getElementById('rep-condition').innerText = condition;
+        document.getElementById('rep-meds').innerText = meds;
+        document.getElementById('rep-aid').innerText = aidUse ? ('ใช้อุปกรณ์ช่วยพยุงเดิน: ' + (aidDetail || 'ไม่ได้ระบุ')) : 'ไม่ใช้อุปกรณ์ช่วยเดิน';
+        document.getElementById('rep-assessor').innerText = `ความสัมพันธ์: ${aRel} | อายุ: ${aAge ? aAge + ' ปี' : '-'} | การศึกษา: ${aEdu}`;
+        document.getElementById('rep-assessor-sig').innerText = '......................................................';
+        document.getElementById('rep-patient-sig').innerText = name;
+
+        /* ---------- ส่วน A: Thai-FRAT ---------- */
+        const f1 = gender === 'หญิง' ? 1 : 0;
+        const f2 = getRadio('f2'), f3 = getRadio('f3'), f4 = getRadio('f4'), f5 = getRadio('f5'), f6 = getRadio('f6');
+        const fratTotal = f1 + f2 + f3 + f4 + f5 + f6;
+        const fratRisk = fratTotal >= 4;
+
+        const rows = [
+            ['1. เพศ', gender === 'หญิง' ? 'หญิง' : 'ชาย', f1],
+            ['2. การมองเห็นบกพร่อง', f2 ? 'ไม่สามารถอ่านตัวเลขที่ระยะ 6/12 เมตร ได้มากกว่าครึ่ง' : 'อ่านตัวเลขที่ระยะ 6/12 เมตร ได้มากกว่าครึ่ง', f2],
+            ['3. การทรงตัวบกพร่อง', f3 ? 'ยืนต่อเท้าเป็นเส้นตรงไม่ได้ หรือยืนได้ไม่ถึง 10 วินาที' : 'ยืนต่อเท้าเป็นเส้นตรงได้นาน 10 วินาที', f3],
+            ['4. การใช้ยา', f4 ? 'กินยาเสี่ยงต่อการทรงตัว ≥1 ชนิด หรือกินยา ≥4 ชนิด' : 'ไม่เข้าเกณฑ์การใช้ยาเสี่ยง', f4],
+            ['5. ประวัติการหกล้ม', f5 ? 'หกล้ม ≥2 ครั้ง ใน 6 เดือนที่ผ่านมา' : 'ไม่มี', f5],
+            ['6. สภาพบ้านที่อยู่อาศัย', f6 ? 'บ้านยกพื้นสูง ≥1.5 เมตร ต้องใช้บันได' : 'ไม่ได้อยู่บ้านลักษณะดังกล่าว', f6]
+        ];
+        document.getElementById('frat-table-body').innerHTML = rows.map(r =>
+            `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="center"><strong>${r[2]}</strong></td></tr>`).join('');
+        document.getElementById('rep-frat-total').innerText = fratTotal;
+        document.getElementById('status-frat').innerHTML = fratRisk ? badge('bad', 'เสี่ยงต่อการหกล้ม') : badge('ok', 'ความเสี่ยงต่ำ');
+
+        /* ---------- ส่วน B: TUG ---------- */
+        const tugVal = elapsedTime.toFixed(2);
+        document.getElementById('rep-tug').innerText = tugVal;
+        const statusTugEl = document.getElementById('status-tug');
+        if (elapsedTime === 0) statusTugEl.innerHTML = badge('warn', 'ไม่มีข้อมูลเวลา');
+        else if (elapsedTime >= 13.5) statusTugEl.innerHTML = badge('bad', 'ช้ากว่าเกณฑ์ (เสี่ยงสูง)');
+        else if (elapsedTime >= 12.0) statusTugEl.innerHTML = badge('warn', 'เริ่มช้า (เฝ้าระวัง)');
+        else statusTugEl.innerHTML = badge('ok', 'ปกติ');
+
+        /* ---------- ส่วน C: มุมข้อเข่า (Flexion / Extension) ---------- */
+        const hasKneeData = maxKneeAngle > 0 && minKneeAngle < 180 || (maxKneeAngle > 0 && minKneeAngle <= maxKneeAngle);
+        const flexVal = hasKneeData ? (180 - minKneeAngle) : null;   // งอสูงสุด
+        const extVal = hasKneeData ? (180 - maxKneeAngle) : null;    // เหยียดสุด (0 = ตรง)
+        const romVal = hasKneeData ? Math.max(0, flexVal - extVal) : null;
+
+        document.getElementById('rep-flex').innerText = hasKneeData ? flexVal : '-';
+        document.getElementById('rep-ext').innerText = hasKneeData ? extVal : '-';
+        document.getElementById('rep-rom').innerText = hasKneeData ? romVal : '-';
+
+        let isFlexLimited = false, isExtLimited = false, isRomLimited = false;
+        const sFlex = document.getElementById('status-flex');
+        const sExt = document.getElementById('status-ext');
+        const sRom = document.getElementById('status-rom');
+
+        if (!hasKneeData) {
+            sFlex.innerHTML = sExt.innerHTML = sRom.innerHTML = badge('warn', 'ไม่มีข้อมูลภาพ');
+        } else {
+            // Flexion (ปกติ 130°)
+            if (flexVal >= 120) sFlex.innerHTML = badge('ok', 'ใกล้เคียงปกติ');
+            else if (flexVal >= 90) { sFlex.innerHTML = badge('warn', 'งอได้น้อยกว่าปกติ'); }
+            else { isFlexLimited = true; sFlex.innerHTML = badge('bad', 'งอเข่าได้จำกัด'); }
+            // Extension (ปกติ 0°)
+            if (extVal <= 5) sExt.innerHTML = badge('ok', 'เหยียดตรงปกติ');
+            else if (extVal <= 10) sExt.innerHTML = badge('warn', 'เหยียดไม่สุดเล็กน้อย');
+            else { isExtLimited = true; sExt.innerHTML = badge('bad', 'เหยียดเข่าไม่สุด'); }
+            // ROM (ปกติ 130°)
+            if (romVal >= 110) sRom.innerHTML = badge('ok', 'พิสัยเพียงพอ');
+            else if (romVal >= 80) sRom.innerHTML = badge('warn', 'พิสัยลดลง');
+            else { isRomLimited = true; sRom.innerHTML = badge('bad', 'พิสัยข้อเข่าแคบ'); }
+        }
+        const kneeLimited = isFlexLimited || isExtLimited || isRomLimited;
+
+        /* ---------- ส่วน D: BMI (เกณฑ์คนเอเชีย 4 ระดับ) ---------- */
+        const hM = heightCm / 100;
+        const bmi = (hM > 0 && weight > 0) ? weight / (hM * hM) : 0;
+        const bmiTxt = bmi > 0 ? bmi.toFixed(1) : '-';
+        document.getElementById('rep-bmi').innerText = bmiTxt;
+        document.getElementById('rep-bmi-head').innerText = bmiTxt;
+
+        let bmiLevel = 0, bmiAdvice = [];
+        const sBmi = document.getElementById('status-bmi');
+        if (bmi === 0) {
+            sBmi.innerHTML = badge('warn', 'ไม่มีข้อมูล');
+        } else if (bmi < 18.5) {
+            bmiLevel = 1;
+            sBmi.innerHTML = badge('warn', 'น้ำหนักน้อย');
+            bmiAdvice = [
+                '<strong>น้ำหนักน้อยกว่าเกณฑ์:</strong> เสี่ยงกล้ามเนื้ออ่อนแรงและกระดูกบาง ซึ่งเพิ่มโอกาสหกล้มและกระดูกหัก',
+                'เพิ่มโปรตีนคุณภาพดี (ไข่ ปลา เนื้อสัตว์ไม่ติดมัน ถั่ว นม) แบ่งเป็นมื้อย่อยหลายมื้อ และเพิ่มพลังงานอย่างเหมาะสม',
+                'ควรออกกำลังกายแบบสร้างกล้ามเนื้อ (ใช้ยางยืด/น้ำหนักตัว) ควบคู่การเพิ่มอาหาร และปรึกษานักโภชนาการหากน้ำหนักลดโดยไม่ทราบสาเหตุ'
+            ];
+        } else if (bmi < 23) {
+            bmiLevel = 2;
+            sBmi.innerHTML = badge('ok', 'น้ำหนักปกติ');
+            bmiAdvice = [
+                '<strong>น้ำหนักอยู่ในเกณฑ์ปกติ:</strong> ควรรักษาน้ำหนักให้คงที่',
+                'รับประทานอาหารครบ 5 หมู่ ได้รับโปรตีนและแคลเซียมเพียงพอ ดื่มน้ำสะอาดสม่ำเสมอ',
+                'ออกกำลังกายแบบแอโรบิกและเสริมสร้างกล้ามเนื้ออย่างสม่ำเสมอเพื่อคงสมรรถภาพ'
+            ];
+        } else if (bmi < 25) {
+            bmiLevel = 3;
+            sBmi.innerHTML = badge('warn', 'น้ำหนักเกิน');
+            bmiAdvice = [
+                '<strong>น้ำหนักเกินเกณฑ์:</strong> น้ำหนักตัวที่มากขึ้นเพิ่มแรงกดต่อข้อเข่าและเสี่ยงข้อเข่าเสื่อม',
+                'ลดของหวาน เครื่องดื่มน้ำตาลสูง และอาหารทอด/มัน เลือกข้าวไม่ขัดสี ผัก ผลไม้ และโปรตีนไขมันต่ำ',
+                'เดินเร็ว ปั่นจักรยาน หรือว่ายน้ำ 150 นาที/สัปดาห์ เลือกกิจกรรมที่ลดแรงกระแทกต่อข้อเข่า'
+            ];
+        } else {
+            bmiLevel = 4;
+            sBmi.innerHTML = badge('bad', 'อ้วน');
+            bmiAdvice = [
+                '<strong>อยู่ในเกณฑ์อ้วน:</strong> เพิ่มความเสี่ยงข้อเข่าเสื่อม เบาหวาน ความดันโลหิตสูง และกระทบการทรงตัว',
+                'ควรลดน้ำหนักอย่างค่อยเป็นค่อยไป (ประมาณ 0.5 – 1 กก./สัปดาห์) โดยควบคุมพลังงานจากอาหาร และปรึกษานักโภชนาการ/แพทย์',
+                'เริ่มจากกิจกรรมแรงกระแทกต่ำ เช่น เดินช้าๆ ว่ายน้ำ ออกกำลังกายในน้ำ หรือปั่นจักรยานอยู่กับที่ แล้วเพิ่มความหนักทีละน้อย',
+                'หลีกเลี่ยงการนั่งยองๆ คุกเข่า หรือขึ้นลงบันไดซ้ำๆ เป็นเวลานาน เพื่อถนอมข้อเข่า'
+            ];
+        }
+        document.getElementById('rep-bmi-advice').innerHTML = bmiAdvice.length
+            ? bmiAdvice.map(t => '<li>' + t + '</li>').join('')
+            : '<li>ไม่มีข้อมูลเพียงพอในการคำนวณ BMI</li>';
+
+        /* ---------- ประเมินความเสี่ยงรวม ---------- */
+        const tugRisk = elapsedTime >= 12.0;
+        const tugHigh = elapsedTime >= 13.5;
+        let riskCategory = 'LOW';
+        if ((fratRisk && (tugRisk || kneeLimited)) || tugHigh) riskCategory = 'HIGH';
+        else if (fratRisk || tugRisk || kneeLimited || (age >= 75 && fratTotal >= 2)) riskCategory = 'MEDIUM';
+
+        const reasons = [];
+        reasons.push(`Thai-FRAT ${fratTotal}/11 คะแนน` + (fratRisk ? ' (เข้าเกณฑ์เสี่ยง ≥4)' : ' (ต่ำกว่าเกณฑ์เสี่ยง)'));
+        if (elapsedTime > 0) reasons.push(`TUG ${tugVal} วินาที` + (tugHigh ? ' (เกิน 13.5 วินาที)' : tugRisk ? ' (ช่วงเฝ้าระวัง)' : ' (ปกติ)'));
+        if (hasKneeData) reasons.push(`Flexion ${flexVal}° / Extension ${extVal}°`);
+        if (bmi > 0) reasons.push(`BMI ${bmiTxt}`);
+
+        const riskBox = document.getElementById('rep-risk-box');
+        const riskLevelEl = document.getElementById('rep-risk-level');
+        document.getElementById('rep-risk-reason').innerText = 'ข้อบ่งชี้: ' + reasons.join(' / ');
+        if (riskCategory === 'HIGH') {
+            riskBox.className = 'diagnosis-box risk-high';
+            riskLevelEl.innerText = 'ระดับความเสี่ยงสูง (HIGH FALL RISK)';
+            riskLevelEl.style.color = '#dc2626';
+        } else if (riskCategory === 'MEDIUM') {
+            riskBox.className = 'diagnosis-box risk-medium';
+            riskLevelEl.innerText = 'ระดับความเสี่ยงปานกลาง / เฝ้าระวัง (MODERATE FALL RISK)';
+            riskLevelEl.style.color = '#d97706';
+        } else {
+            riskBox.className = 'diagnosis-box risk-low';
+            riskLevelEl.innerText = 'ระดับความเสี่ยงต่ำ (LOW FALL RISK)';
+            riskLevelEl.style.color = '#059669';
+        }
+
+        /* ---------- คำแนะนำการออกกำลังกายตามผล ---------- */
+        const adv = [];
+        if (riskCategory === 'HIGH') {
+            adv.push('<strong>ความเสี่ยงสูง:</strong> ควรขอรับคำแนะนำจากเจ้าหน้าที่/บุคลากรสาธารณสุข และพบแพทย์เวชศาสตร์ฟื้นฟูหรือนักกายภาพบำบัด เพื่อประเมินการทรงตัวและออกแบบโปรแกรมออกกำลังกายเฉพาะบุคคล ควรมีผู้ดูแลอยู่ใกล้ขณะออกกำลังกาย');
+        } else if (riskCategory === 'MEDIUM') {
+            adv.push('<strong>ความเสี่ยงปานกลาง:</strong> ควรออกกำลังกายเสริมความแข็งแรงของขาและการทรงตัวสัปดาห์ละ 3 วันขึ้นไป และประเมินซ้ำเป็นระยะ');
+        } else {
+            adv.push('<strong>ความเสี่ยงต่ำ:</strong> ออกกำลังกายสม่ำเสมอ เช่น เดินเร็ว 30 นาที สัปดาห์ละ 5 วัน และฝึกความแข็งแรงกล้ามเนื้อขา 2 – 3 วัน/สัปดาห์ เพื่อคงสมรรถภาพ');
+        }
+        if (tugRisk) adv.push('<strong>TUG ช้ากว่าเกณฑ์:</strong> ฝึกลุก-นั่งจากเก้าอี้ (Sit-to-Stand) 8 – 10 ครั้ง × 2 – 3 เซต และฝึกเดินสลับทิศทาง/เดินเปลี่ยนจังหวะอย่างปลอดภัย โดยมีราวจับหรือผู้ดูแลอยู่ใกล้');
+        if (isExtLimited || (hasKneeData && extVal > 5)) adv.push('<strong>เหยียดเข่าไม่สุด (Extension):</strong> ฝึกเกร็งกล้ามเนื้อต้นขาด้านหน้าขณะเหยียดเข่าตรง (Quadriceps Setting) ค้างไว้ 5 – 10 วินาที × 10 ครั้ง และฝึกเหยียดเข่าขณะนั่ง (Long Arc Quad)');
+        if (isFlexLimited || (hasKneeData && flexVal < 120)) adv.push('<strong>งอเข่าได้น้อยกว่าปกติ (Flexion):</strong> ฝึกเลื่อนส้นเท้าเข้าหาลำตัวขณะนอน/นั่ง (Heel Slide) และยืดกล้ามเนื้อรอบเข่าอย่างนุ่มนวล ค้าง 15 – 30 วินาที ไม่ฝืนจนปวด');
+        if (f3 > 0) adv.push('<strong>การทรงตัวบกพร่อง:</strong> ฝึกยืนต่อเท้า (Tandem Stance) ยืนขาเดียวข้างราวจับ และไทชิ/โยคะเบาๆ วันละ 10 – 15 นาที โดยมีที่ยึดเกาะ');
+        if (f4 > 0) adv.push('<strong>การใช้ยา:</strong> ปรึกษาแพทย์หรือเภสัชกรเพื่อทบทวนยาที่อาจทำให้มึนงง/ง่วงซึม และลุกยืนอย่างช้าๆ โดยเฉพาะตอนเช้าหรือหลังรับประทานยา');
+        if (f2 > 0) adv.push('<strong>การมองเห็นบกพร่อง:</strong> ควรตรวจสายตาโดยจักษุแพทย์/นักทัศนมาตร และจัดแสงสว่างในบ้านให้เพียงพอ');
+        if (f5 > 0) adv.push('<strong>มีประวัติหกล้มบ่อย:</strong> ควรพบบุคลากรทางการแพทย์เพื่อค้นหาสาเหตุ และเข้าโปรแกรมป้องกันการหกล้มแบบมีผู้เชี่ยวชาญ');
+        if (f6 > 0) adv.push('<strong>บ้านยกพื้นสูง/ใช้บันได:</strong> ติดตั้งราวจับสองข้างบันได ใช้แถบกันลื่นที่ขั้นบันได และเปิดไฟให้สว่างตลอดทางขึ้นลง');
+        if (aidUse) adv.push('<strong>ผู้ใช้อุปกรณ์ช่วยเดิน:</strong> ตรวจสอบความสูงและสภาพอุปกรณ์เป็นระยะ และใช้ทุกครั้งที่เดิน ควรให้นักกายภาพบำบัดแนะนำวิธีใช้ที่ถูกต้อง');
+        adv.push('<strong>การปรับสภาพแวดล้อม:</strong> เก็บสายไฟและสิ่งกีดขวางทางเดิน ติดราวจับในห้องน้ำ ใช้พื้นกันลื่น และสวมรองเท้าที่กระชับ พื้นไม่ลื่น');
+        adv.push('ก่อนออกกำลังกายควรอบอุ่นร่างกาย 5 – 10 นาที หยุดทันทีหากมีอาการเจ็บแน่นหน้าอก เวียนศีรษะ หรือปวดข้ออย่างผิดปกติ');
+        document.getElementById('rep-advice').innerHTML = adv.map(t => '<li>' + t + '</li>').join('');
+
+        goToPage(3);
+    }
+
+    updateFrat();
+    document.getElementById('userGender').addEventListener('change', updateFrat);
+</script>
+
+</body>
+</html>
